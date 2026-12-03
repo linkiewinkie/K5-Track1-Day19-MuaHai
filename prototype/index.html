@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gom việc từ ghi chú</title>
+<style>
+  :root { --bg:#f3f1ec; --fg:#19191c; --mut:#6f6e75; --line:#dedbd3; --card:#fff; --accent:#e8a50c; --accent-ink:#9a6600; --on:#231800; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#141417; --fg:#f1f1f4; --mut:#9d9ca6; --line:#2b2b31; --card:#1d1d21; --accent:#f0b232; --accent-ink:#f0b232; --on:#231800; color-scheme: dark; } }
+  :root[data-theme="dark"] { --bg:#141417; --fg:#f1f1f4; --mut:#9d9ca6; --line:#2b2b31; --card:#1d1d21; --accent:#f0b232; --accent-ink:#f0b232; --on:#231800; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 40px max(16px, env(safe-area-inset-left, 0px)) 56px; }
+  h1 { font-size: 28px; line-height: 1.15; margin: 0 0 6px; text-wrap: balance; }
+  p { margin: 0 0 18px; color: var(--mut); }
+  .picks { display: grid; gap: 12px; margin-bottom: 36px; }
+  .picks a { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--fg); text-decoration: none; font-weight: 700; font-size: 18px; }
+  .picks a:hover, .picks a:focus-visible { border-color: var(--accent); outline: none; }
+  h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); margin: 0 0 8px; }
+  .tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  th { color: var(--mut); font-weight: 600; font-size: 13px; }
+  .note { margin-top: 12px; font-size: 13px; color: var(--mut); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gom việc từ ghi chú</h1>
+  <p>Chọn một phương án để dùng thử.</p>
+  <nav class="picks" aria-label="Phương án">
+    <a href="app.html#a">Phương án A <span aria-hidden="true">→</span></a>
+    <a href="app.html#b">Phương án B <span aria-hidden="true">→</span></a>
+    <a href="app.html#c">Phương án C <span aria-hidden="true">→</span></a>
+  </nav>
+  <h2>Thứ tự xoay vòng cho người dùng thử</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Người thử</th><th>Lần 1</th><th>Lần 2</th><th>Lần 3</th></tr></thead>
+      <tbody>
+        <tr><td>Tester 1</td><td>A</td><td>B</td><td>C</td></tr>
+        <tr><td>Tester 2</td><td>B</td><td>C</td><td>A</td></tr>
+        <tr><td>Tester 3</td><td>C</td><td>A</td><td>B</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Thêm <code>-log</code> sau phương án (ví dụ <code>app.html#b-log</code>) để bật nhật ký thao tác bên ngoài khung máy.</p>
+</main>
+</body>
+</html>

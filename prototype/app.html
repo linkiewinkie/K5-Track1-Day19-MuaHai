@@ -1,0 +1,50 @@
+<meta charset="utf-8">
+<title>Gom việc từ ghi chú</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/style.css">
+
+<div class="chooser" data-view-only="chooser">
+  <div class="chooser-in">
+    <h1>Gom việc từ ghi chú</h1>
+    <p>Chọn một phương án để dùng thử trên khung điện thoại.</p>
+    <button type="button" class="pick" data-pick="a">Phương án A <span aria-hidden="true">→</span></button>
+    <button type="button" class="pick" data-pick="b">Phương án B <span aria-hidden="true">→</span></button>
+    <button type="button" class="pick" data-pick="c">Phương án C <span aria-hidden="true">→</span></button>
+  </div>
+</div>
+
+<div class="stage">
+  <div class="phone-wrap" id="phone-wrap">
+    <div class="phone" id="phone">
+      <div class="statusbar"><span id="sb-time">16:45</span><span class="island"></span><span class="sb-icons"><i></i></span></div>
+      <div id="screen"></div>
+      <div id="banner" aria-live="polite"></div>
+      <div id="toast" role="status"></div>
+      <div id="sheets"></div>
+    </div>
+  </div>
+  <aside class="sim" aria-label="Điều khiển giờ giả lập">
+    <div class="sim-tag" id="sim-opt">Phương án</div>
+    <div class="sim-clock">Giờ giả lập: <b id="sim-now">Thứ Tư 16:45</b></div>
+    <button type="button" class="btn" id="j-tonight">Tua tới 21:00 tối nay</button>
+    <button type="button" class="btn" id="j-fri">Tua tới Thứ Sáu 15:00</button>
+    <button type="button" class="btn" id="j-reset">Bắt đầu lại</button>
+    <button type="button" class="link" id="j-menu">Đổi phương án</button>
+  </aside>
+  <aside class="log" id="log" hidden>
+    <div class="log-h">Nhật ký thao tác</div>
+    <div id="log-list"></div>
+  </aside>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/ai-fallback.js"></script>
+<script src="js/state.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/screens.js"></script>
+<script src="js/option-a.js"></script>
+<script src="js/option-b.js"></script>
+<script src="js/option-c.js"></script>
+<script src="js/main.js"></script>
