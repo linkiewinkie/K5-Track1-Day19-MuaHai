@@ -42,7 +42,9 @@ UI.ICONS = {
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/>',
   tasks: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.3l2.4 2.4 4.6-4.9"/>',
   wave: '<path d="M4 12v0M8 8v8M12 5v14M16 9v6M20 12v0"/>',
-  note: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'
+  note: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  camera: '<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/>'
 };
 
 /* ---------- Mở ghi chú gốc ---------- */
@@ -171,7 +173,7 @@ UI.metaLines = function (x) {
   var out = [];
   var remind = x.remindBefore !== undefined ? x.remindBefore : x.remind;
   if (x.deadline) {
-    out.push('Hạn ' + U.deadlineText(x.deadline, S.now));
+    out.push((x.deadlineDefault ? 'Hạn gợi ý ' : 'Hạn ') + U.deadlineText(x.deadline, S.now));
     if (remind != null) {
       var ra = new Date(x.deadline.getTime() - remind * 60000);
       out.push('Nhắc ' + U.time(ra) + (U.dayDiff(ra, x.deadline) !== 0 ? ' ' + U.day(ra) : '') + ' (' + U.remindBeforeText(remind) + ')');
@@ -330,7 +332,7 @@ UI.confirmSheet = function (o) {
       h('div', { class: 'sheet-h' }, o.title),
       o.body ? h('div', { class: 'sheet-p' }, o.body) : null,
       h('div', { class: 'sheet-actions' }, o.actions.map(function (a) {
-        return h('button', { type: 'button', class: 'btn' + (a.primary ? ' primary' : ''), onclick: function () { close(); if (a.run) a.run(); } }, a.label);
+        return h('button', { type: 'button', class: 'btn' + (a.primary ? ' primary' : '') + (a.danger ? ' danger' : ''), onclick: function () { close(); if (a.run) a.run(); } }, a.label);
       })));
   }, { onCancel: o.onCancel });
 };
@@ -380,6 +382,26 @@ UI.aiStrip = function (o) {
   return null;
 };
 
+/* ---------- Chụp / chọn ảnh ----------
+   Ảnh lưu thật trong phiên (blob URL). Chữ nhận dạng là bản mẫu (DATA.DEMO_OCR): app chưa đọc ảnh thật.
+   sinkFn(lines, {url, demo, name}) */
+window.Photo = {
+  button: function (sinkFn) {
+    var input = h('input', { type: 'file', accept: 'image/*', class: 'file-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { Toast.show('Chỉ chọn được file ảnh'); return; }
+      Log.add('Chọn ảnh "' + f.name + '"');
+      sinkFn(DATA.DEMO_OCR.slice(), { url: URL.createObjectURL(f), demo: true, name: f.name });
+      Toast.show('Bản demo: đã lưu ảnh, chữ nhận dạng là bản mẫu');
+    });
+    var btn = h('button', { type: 'button', class: 'dock-btn', 'aria-label': 'Chụp hoặc chọn ảnh', onclick: function () { input.click(); } }, UI.icon('camera', 22));
+    return h('span', { class: 'dock-side' }, btn, input);
+  }
+};
+
 /* ---------- Micro / ghi âm ---------- */
 window.Mic = {
   on: false, st: 'idle', mode: null, partial: '', finals: [], api: null, sink: null, demoTimer: null, denied: false,
@@ -389,9 +411,21 @@ window.Mic = {
       var d = await window.claude.use('dictation');
       if (!d) return;
       Mic.api = d;
-      d.onPartial(function (e) { Mic.partial = e.text || ''; Mic.paint(); });
-      d.onFinal(function (e) { Mic.finals.push(e.text); Mic.partial = ''; Mic.paint(); });
+      // Khi đang ghi âm buổi test (Rec giữ luồng dictation), micro trong app chỉ "mượn" luồng đó.
+      d.onPartial(function (e) {
+        if (window.Rec && Rec.owns) Rec.partial(e.text || '');
+        if (Mic.on && Mic.mode !== 'demo') { Mic.partial = e.text || ''; Mic.paint(); }
+      });
+      d.onFinal(function (e) {
+        if (window.Rec && Rec.owns) Rec.final(e.text || '');
+        if (Mic.on && Mic.mode !== 'demo') { Mic.finals.push(e.text); Mic.partial = ''; Mic.paint(); }
+      });
       d.onState(function (e) {
+        if (window.Rec && (Rec.owns || Rec.stopping) && Mic.mode !== 'real') {
+          Rec.state(e);
+          if (e.state === 'idle' && Mic.on && Mic.mode === 'shared') Mic.finish(false);
+          return;
+        }
         Mic.st = e.state;
         if (e.state === 'listening' && !Mic.t0) Mic.t0 = Date.now();
         if (e.state === 'idle') Mic.finish(false); else Mic.on = true;
@@ -403,6 +437,13 @@ window.Mic = {
   toggle: function (sink) {
     if (Mic.on) { Mic.stop(); return; }
     Mic.sink = sink; Mic.finals = []; Mic.partial = '';
+    if (window.Rec && Rec.owns) {
+      // luồng lời nói thành chữ đang chạy cho buổi ghi âm: dùng chung, không bật lần nữa
+      Mic.mode = 'shared'; Mic.on = true; Mic.st = 'listening'; Mic.t0 = Date.now();
+      Log.add('Bấm micro (dùng chung với ghi âm buổi test)');
+      Mic.paint();
+      return;
+    }
     if (Mic.api && !Mic.denied) {
       Mic.mode = 'real'; Mic.on = true; Mic.st = 'starting'; Mic.paint();
       Log.add('Bấm micro (ghi âm thật)');
@@ -426,6 +467,7 @@ window.Mic = {
     Mic.demoTimer = setTimeout(function () { Mic.finals = [DATA.DEMO_TRANSCRIPT]; Mic.finish(true); }, 3000);
   },
   stop: function () {
+    if (Mic.mode === 'shared') { if (Mic.partial) Mic.finals.push(Mic.partial); Mic.finish(false); return; }
     if (Mic.mode === 'demo') { clearTimeout(Mic.demoTimer); Mic.finals = [DATA.DEMO_TRANSCRIPT]; Mic.finish(true); return; }
     if (Mic.api) Mic.api.stop().catch(function () {});
   },
@@ -435,7 +477,7 @@ window.Mic = {
     var text = Mic.finals.join('').trim();
     var sink = Mic.sink;
     var dur = Math.max(1, Math.round((Date.now() - (Mic.t0 || Date.now())) / 1000));
-    Mic.finals = []; Mic.sink = null; Mic.t0 = 0;
+    Mic.finals = []; Mic.sink = null; Mic.t0 = 0; Mic.mode = null;
     if (was && text && sink) {
       Log.add('Ghi âm xong (' + dur + ' giây): "' + text + '"');
       sink(text, { demo: !!demo, dur: dur });
@@ -446,6 +488,7 @@ window.Mic = {
   reset: function () {
     clearTimeout(Mic.demoTimer);
     if (Mic.on && Mic.mode === 'real' && Mic.api) Mic.api.stop().catch(function () {});
+    // mode 'shared': luồng là của buổi ghi âm, không dừng
     Mic.on = false; Mic.st = 'idle'; Mic.partial = ''; Mic.finals = []; Mic.sink = null; Mic.t0 = 0;
   },
   caption: function () {

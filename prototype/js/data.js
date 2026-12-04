@@ -62,6 +62,9 @@
 
     // Bản chữ mẫu khi không có micro thật
     DEMO_TRANSCRIPT: 'Gọi cho thầy hướng dẫn lúc 9 giờ sáng mai.',
+    // Chữ nhận dạng mẫu khi người dùng chọn ảnh (app chưa đọc ảnh thật)
+    DEMO_OCR: ['Mua 2 bình nước lọc cho phòng họp', 'Nộp phiếu đăng ký thi trước thứ Sáu'],
+    DEFAULT_REMIND: 120,
     ORIGINAL_IDS: {}
   };
   DATA.notes.forEach(function (n) { n.lines.forEach(function (l) { DATA.ORIGINAL_IDS[l.id] = 1; }); });

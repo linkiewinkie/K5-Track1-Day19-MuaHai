@@ -11,11 +11,19 @@
     return seen;
   }
 
+  // Hạn mà app gợi ý: hạn mặc định (ghi chú không nói hạn) hoặc hạn gợi ý cho hạn mơ hồ
+  function suggestedDeadline(sg) { return sg.deadlineDefault ? sg.deadline : sg.deadlineStatus === 'vague' ? sg.deadlineSuggest : null; }
+  function isSuggested(sg, deadline) {
+    var s = suggestedDeadline(sg);
+    return !!(s && deadline && s.getTime() === deadline.getTime());
+  }
+
   function createFrom(sg, over) {
     var t = S.addTask({
       title: over.title || sg.title, deadline: over.deadline, remindBefore: over.remindBefore,
       list: over.list || sg.listId, source: { noteId: sg.noteId, lineIds: sg.lineIds.slice() },
-      origin: 'accepted', quote: sg.quote, checklist: !!sg.checklist, checked: {}
+      origin: 'accepted', quote: sg.quote, checklist: !!sg.checklist, checked: {},
+      deadlineDefault: isSuggested(sg, over.deadline)
     });
     sg.status = 'accepted'; sg.taskId = t.id;
     return t;
@@ -41,21 +49,21 @@
     if (sg.deadlineStatus === 'vague') {
       UI.deadlineSheet({
         sg: sg, question: sg.deadlineQuestion,
-        secondaryLabel: 'Nhận không đặt hạn',
-        onSecondary: function () { done({ deadline: null, remindBefore: null }); },
+        secondaryLabel: 'Nhận với hạn gợi ý ' + U.deadlineText(sg.deadlineSuggest, S.now),
+        onSecondary: function () { done({ deadline: sg.deadlineSuggest, remindBefore: DATA.DEFAULT_REMIND }); },
         onSave: function (d) { done({ deadline: d.deadline, remindBefore: d.remindBefore }); },
         onCancel: function () { S.changed(); }
       });
     } else {
-      done({ deadline: sg.deadline, remindBefore: sg.deadline ? (sg.remind == null ? 120 : sg.remind) : null });
+      done({ deadline: sg.deadline, remindBefore: sg.deadline ? (sg.remind == null ? DATA.DEFAULT_REMIND : sg.remind) : null });
     }
   }
   function edit(sg) {
     var prev = sg.status;
     UI.taskSheet({
       heading: 'Sửa trước khi nhận', primaryLabel: 'Nhận', source: { noteId: sg.noteId, lineIds: sg.lineIds },
-      draft: { title: sg.title, deadline: sg.deadline, remindBefore: sg.deadline ? (sg.remind == null ? 120 : sg.remind) : null, list: sg.listId },
-      hint: sg.deadlineStatus === 'vague' ? 'AI chưa rõ hạn: ' + (sg.deadlineHint || 'cần hỏi lại') : null,
+      draft: { title: sg.title, deadline: sg.deadline || sg.deadlineSuggest, remindBefore: (sg.deadline || sg.deadlineSuggest) ? (sg.remind == null ? DATA.DEFAULT_REMIND : sg.remind) : null, list: sg.listId },
+      hint: sg.deadlineStatus === 'vague' ? 'AI chưa rõ hạn: ' + (sg.deadlineHint || 'cần hỏi lại') + '. Điền sẵn hạn gợi ý, bạn sửa được.' : (sg.deadlineDefault ? 'Hạn là gợi ý, bạn sửa được.' : null),
       onSave: function (d) {
         sg.prev = prev;
         createFrom(sg, { title: d.title, deadline: d.deadline, remindBefore: d.remindBefore, list: d.list });
@@ -150,6 +158,7 @@
       if (!drag) return;
       drag = false;
       c.style.transition = 'transform .18s ease-out';
+      if (dx > 100 || dx < -100) Log.add('Quẹt ' + (dx > 0 ? 'phải' : 'trái') + ' thẻ "' + sg.title + '"');
       if (dx > 100) {
         if (sg.deadlineStatus === 'vague') { setX(0); accept(sg); }
         else { setX(420); setTimeout(function () { accept(sg); }, 170); }
@@ -214,7 +223,7 @@
   }
 
   Options.b = {
-    id: 'b', defaultRemind: 120,
+    id: 'b', defaultRemind: DATA.DEFAULT_REMIND,
     reset: function () { st = { summaryShown: false }; },
     onStart: function () {},
     onNoteSaved: analyzeNow,

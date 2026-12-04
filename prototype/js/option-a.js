@@ -86,6 +86,17 @@
     return [line.id];
   }
 
+  // Hạn mà app gợi ý cho đề xuất: hạn mặc định (ghi chú không nói hạn) hoặc hạn gợi ý cho hạn mơ hồ
+  function suggestedDeadline(sg) {
+    if (!sg) return null;
+    if (sg.deadlineDefault) return sg.deadline;
+    return sg.deadlineStatus === 'vague' ? sg.deadlineSuggest : null;
+  }
+  function isSuggested(sg, deadline) {
+    var s = suggestedDeadline(sg);
+    return !!(s && deadline && s.getTime() === deadline.getTime());
+  }
+
   function createTask(note, line, d, sg) {
     st.picked = null;
     var ids = groupIds(note, line, sg);
@@ -93,7 +104,8 @@
     var t = S.addTask({
       title: d.title, deadline: d.deadline, remindBefore: d.remindBefore, list: d.list || note.list,
       source: { noteId: note.id, lineIds: ids }, origin: 'accepted', quote: line.text,
-      checklist: list, checked: {}
+      checklist: list, checked: {},
+      deadlineDefault: isSuggested(sg, d.deadline)
     });
     ids.forEach(function (id) { st.lineState[id] = 'created'; });
     Toast.show('Đã tạo việc “' + t.title + '”' + (list ? ' với ' + ids.length + ' mục' : ''), function () {
@@ -117,9 +129,11 @@
     function create() {
       var hint = sg.deadlineStatus === 'vague' ? 'Dòng ghi: “' + line.text + '”' + (sg.deadlineQuestion ? ' · ' + sg.deadlineQuestion : '') : null;
       if (group.length > 1) hint = 'Danh sách ' + group.length + ' mục, lưu thành một việc: ' + group.map(function (id) { return S.lineText({ checklist: true, source: { noteId: note.id, lineIds: group } }, id); }).join(', ');
+      if (suggestedDeadline(sg)) hint = (hint ? hint + '. ' : '') + 'Hạn là gợi ý, bạn sửa được.';
+      var dl = sg.deadlineStatus === 'exact' ? sg.deadline : sg.deadlineSuggest;
       UI.taskSheet({
-        heading: group.length > 1 ? 'Tạo việc từ danh sách' : 'Tạo việc', primaryLabel: 'Tạo việc', secondaryLabel: 'Bỏ qua', defaultRemind: null,
-        draft: { title: sg.title, deadline: sg.deadlineStatus === 'exact' ? sg.deadline : null, remindBefore: null, list: note.list },
+        heading: group.length > 1 ? 'Tạo việc từ danh sách' : 'Tạo việc', primaryLabel: 'Tạo việc', secondaryLabel: 'Bỏ qua',
+        draft: { title: sg.title, deadline: dl, remindBefore: dl ? (sg.remind == null ? DATA.DEFAULT_REMIND : sg.remind) : null, list: note.list },
         hint: hint,
         onSecondary: function () { skip(line, note, sg); },
         onSave: function (d) { createTask(note, line, d, sg); }
@@ -146,10 +160,11 @@
   }
 
   function openManual(line, note) {
+    var dl = U.defaultDeadline(S.now);
     UI.taskSheet({
-      heading: 'Thêm lời nhắc', primaryLabel: 'Thêm lời nhắc', defaultRemind: null,
-      draft: { title: line.text.replace(/[.。]+$/, ''), deadline: null, remindBefore: null, list: note.list },
-      onSave: function (d) { createTask(note, line, d, null); }
+      heading: 'Thêm lời nhắc', primaryLabel: 'Thêm lời nhắc', hint: 'Chưa có hạn trong ghi chú nên điền sẵn hạn gợi ý, bạn sửa được.',
+      draft: { title: line.text.replace(/[.。]+$/, ''), deadline: dl, remindBefore: DATA.DEFAULT_REMIND, list: note.list },
+      onSave: function (d) { createTask(note, line, d, { deadlineDefault: true, deadline: dl }); }
     });
   }
 
@@ -163,6 +178,9 @@
 
     if (aiDone()) {
       if (!st.queue) { st.queue = computeQueue(); st.idx = 0; }
+      // ghi chú có thể đã bị xoá sau khi hàng đợi được lập
+      st.queue = st.queue.filter(function (id) { return !!S.noteById(id); });
+      if (st.idx >= st.queue.length) st.idx = Math.max(0, st.queue.length - 1);
       if (!st.queue.length) {
         body.append(h('h1', { class: 'big' }, 'Tổng kết hôm nay'),
           h('div', { class: 'limit' }, 'AI không thấy ghi chú nào có việc. Bạn có thể tự thêm ở Việc cần làm.'),
@@ -170,10 +188,10 @@
       } else {
         var note = S.noteById(st.queue[st.idx]);
         var last = st.idx >= st.queue.length - 1;
-        body.append(h('div', { class: 'counter left' }, (st.idx + 1) + ' / ' + st.queue.length),
+        h.append(body, [h('div', { class: 'counter left' }, (st.idx + 1) + ' / ' + st.queue.length),
           h('h1', { class: 'note-title' }, note.title),
           h('div', { class: 'note-meta' }, U.day(note.at) + ' ' + U.dmy(note.at) + ' lúc ' + U.time(note.at) + ' · ' + S.listName(note.list)),
-          Screens.noteBody(note), h('div', { class: 'pad-bottom mic-pad' }));
+          Screens.noteMedia(note), Screens.noteBody(note), h('div', { class: 'pad-bottom mic-pad' })]);
         foot = h('div', { class: 'review-foot' },
           h('button', {
             type: 'button', class: 'btn primary wide', onclick: function () {
@@ -189,7 +207,7 @@
   };
 
   Options.a = {
-    id: 'a', defaultRemind: null,
+    id: 'a', defaultRemind: DATA.DEFAULT_REMIND,
     reset: function () { st = fresh(); },
     onStart: function () {},
     onNoteSaved: onSaved,

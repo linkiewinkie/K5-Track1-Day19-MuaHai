@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gom-prototype",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8019", "--bind", "127.0.0.1", "--directory", "C:/Users/Admin/K5-Track1-Day19-MuaHai/prototype"],
+      "port": 8019
+    }
+  ]
+}

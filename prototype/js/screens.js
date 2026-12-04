@@ -73,6 +73,20 @@ window.Screens = window.Screens || {};
     });
   }
 
+  /* Xóa tất cả ghi chú: hỏi lại, rồi có Hoàn tác trên thông báo */
+  function clearNotesSheet() {
+    var n = S.notes.length;
+    var locked = S.notes.filter(function (x) { return x.locked; }).length;
+    UI.confirmSheet({
+      title: 'Xóa tất cả ghi chú?',
+      body: n + ' ghi chú sẽ bị xóa' + (locked ? ', kể cả ' + locked + ' ghi chú đã khoá' : '') + '. Các việc đã tạo vẫn được giữ, nhưng không còn mở được ghi chú gốc.',
+      actions: [
+        { label: 'Huỷ' },
+        { label: 'Xóa tất cả', danger: true, run: function () { var undo = S.clearNotes(); Toast.show('Đã xóa ' + n + ' ghi chú', undo); } }
+      ]
+    });
+  }
+
   /* ---------- Trang chủ ---------- */
   R.home = function () {
     var o = Options.cur();
@@ -109,6 +123,8 @@ window.Screens = window.Screens || {};
       results.append(box);
       results.append(h('div', { class: 'sec-h' }, 'Gần đây'));
       S.notesSorted().forEach(function (n) { results.append(noteRow(n)); });
+      if (!S.notes.length) results.append(h('div', { class: 'empty' }, 'Chưa có ghi chú. Bấm nút bút để viết.'));
+      else results.append(h('button', { type: 'button', class: 'btn danger-outline wide clear-notes', onclick: clearNotesSheet }, UI.icon('trash', 16), 'Xóa tất cả ghi chú'));
     }
     search.addEventListener('input', function () { S.ui.search = search.value; draw(); });
     draw();
@@ -139,7 +155,7 @@ window.Screens = window.Screens || {};
   function noteBody(note, focus) {
     var o = Options.cur();
     var box = h('div', { class: 'lines' });
-    note.lines.forEach(function (line) {
+    note.lines.forEach(function (line, i) {
       var tasks = S.tasksForLine(line.id);
       var linked = tasks.length > 0;
       var done = linked && tasks.every(function (t) { return S.lineDone(t, line.id); });
@@ -154,10 +170,33 @@ window.Screens = window.Screens || {};
         // dòng này đến từ một lần ghi âm: hiện bản ghi (thời lượng, giờ ghi) rồi tới bản chữ
         box.append(h('div', { class: 'rec-block' }, audioBar(fmtSecs(line.rec.dur), 'Ghi âm ' + U.time(line.rec.at), line.id.length * 13), h('div', { class: 'cap tight' }, 'Bản chữ')));
       }
+      // dòng đến từ ảnh người dùng chọn: hiện ảnh một lần ở dòng đầu của ảnh, bản chữ nhận dạng nằm ngay dưới
+      if (line.photo && !(i > 0 && note.lines[i - 1].photo === line.photo)) box.append(photoBlock(line.photo));
       box.append(el);
       if (deco.after) box.append(deco.after);
     });
     return box;
+  }
+
+  /* Ảnh người dùng chọn kèm bản chữ nhận dạng. Chữ là bản mẫu, app chưa đọc ảnh thật. */
+  function photoBlock(p, small) {
+    var wrap = h('div', { class: 'photo' });
+    var img = h('img', { src: p.url, alt: 'Ảnh đã chọn' });
+    img.addEventListener('error', function () { var ph = h('div'); ph.innerHTML = PHOTO; wrap.replaceChildren(ph.firstChild); }); // markup tĩnh
+    wrap.append(img);
+    return h('div', { class: 'rec-block' }, wrap, h('div', { class: 'cap tight' }, 'Chữ nhận dạng được từ ảnh' + (p.demo ? ' (bản demo)' : '')));
+  }
+
+  /* Phần đầu ghi chú theo loại: ảnh chụp hoặc ghi âm. Dùng ở màn ghi chú và màn tổng kết. */
+  function noteMedia(note) {
+    var out = [];
+    if (note.kind === 'photo') {
+      var ph = h('div', { class: 'photo' });
+      ph.innerHTML = PHOTO; // markup tĩnh
+      out.push(ph, h('div', { class: 'cap' }, 'Chữ nhận dạng được từ ảnh'));
+    }
+    if (note.kind === 'audio') out.push(audioBar(note.duration || '0:06'), h('div', { class: 'cap' }, 'Bản chữ'));
+    return out;
   }
 
   var PHOTO = '<svg viewBox="0 0 320 150" role="img" aria-label="Ảnh chụp tờ giấy viết tay"><rect width="320" height="150" rx="10" fill="#8a8f98"/><g transform="rotate(-3 160 75)"><rect x="38" y="12" width="244" height="126" rx="3" fill="#f6f4ee"/><path d="M58 42c8-10 14 8 22-2s12 8 20-2 14 6 22-1 12 6 20-2 14 4 22-2 12 4 20-1" fill="none" stroke="#2f3f78" stroke-width="2.4" stroke-linecap="round"/><path d="M58 76c10-8 12 6 22-2s14 6 22-2 12 6 20 0 12 4 20-2" fill="none" stroke="#2f3f78" stroke-width="2.4" stroke-linecap="round"/><path d="M58 108c8-6 14 6 22 0s12 4 22-1" fill="none" stroke="#2f3f78" stroke-width="2.4" stroke-linecap="round"/></g></svg>';
@@ -194,12 +233,7 @@ window.Screens = window.Screens || {};
       return root;
     }
     var body = h('div', { class: 'body' }, head);
-    if (note.kind === 'photo') {
-      var ph = h('div', { class: 'photo' });
-      ph.innerHTML = PHOTO; // markup tĩnh
-      body.append(ph, h('div', { class: 'cap' }, 'Chữ nhận dạng được từ ảnh'));
-    }
-    if (note.kind === 'audio') body.append(audioBar(note.duration || '0:06'), h('div', { class: 'cap' }, 'Bản chữ'));
+    h.append(body, noteMedia(note));
     var focus = p.focus || [];
     if (focus.length) body.append(h('div', { class: 'src-banner' }, UI.icon('note', 14), 'Đang xem ghi chú gốc của việc. Dòng liên quan được đánh dấu.'));
     body.append(noteBody(note, focus), h('div', { class: 'pad-bottom mic-pad' }));
@@ -220,7 +254,13 @@ window.Screens = window.Screens || {};
       S.changed();
       if (o.onNoteSaved) o.onNoteSaved(note, added);
     });
-    root.append(nav('', { backLabel: 'Ghi chú' }), body, h('div', { class: 'mic-dock' }, mic));
+    var photo = Photo.button(function (lines, info) {
+      var added = S.appendLines(note.id, lines);
+      added.forEach(function (l) { l.photo = info; });
+      S.changed();
+      if (o.onNoteSaved) o.onNoteSaved(note, added);
+    });
+    root.append(nav('', { backLabel: 'Ghi chú' }), body, h('div', { class: 'mic-dock' }, photo, mic, h('span', { class: 'dock-side' })));
     return root;
   };
 
@@ -239,6 +279,14 @@ window.Screens = window.Screens || {};
     function save() {
       if (!c.text.trim()) { Toast.show('Chưa có nội dung để lưu'); return; }
       var note = S.addNote({ title: c.title, text: c.text, list: c.list });
+      // gắn ảnh vào các dòng bản chữ của ảnh đó
+      (c.photos || []).forEach(function (p) {
+        p.lines.forEach(function (txt) {
+          for (var i = 0; i < note.lines.length; i++) {
+            if (!note.lines[i].photo && note.lines[i].text === txt) { note.lines[i].photo = p.info; break; }
+          }
+        });
+      });
       // gắn bản ghi âm vào dòng có đúng bản chữ đó
       (c.recs || []).forEach(function (r) {
         for (var i = 0; i < note.lines.length; i++) {
@@ -254,12 +302,20 @@ window.Screens = window.Screens || {};
     root.append(nav('Ghi chú mới', { right: h('button', { type: 'button', class: 'btn sm primary', onclick: save }, 'Lưu') }),
       h('div', { class: 'body' }, h('div', { class: 'field row-field' }, h('span', { class: 'lbl' }, 'Danh sách'), sel), title,
         (c.recs || []).map(function (r) { return h('div', { class: 'rec-block' }, audioBar(fmtSecs(r.dur), 'Ghi âm ' + U.time(r.at), 21)); }),
+        (c.photos || []).map(function (p) { return photoBlock(p.info); }),
         text, h('div', { class: 'pad-bottom mic-pad' })),
-      h('div', { class: 'mic-dock' }, Mic.button(function (t, info) {
-        c.text = (c.text.replace(/\s+$/, '') ? c.text.replace(/\s+$/, '') + '\n' : '') + t;
-        (c.recs = c.recs || []).push({ text: t.trim(), dur: info && info.dur || 1, at: new Date(S.now), demo: !!(info && info.demo) });
-        S.changed();
-      })));
+      h('div', { class: 'mic-dock' },
+        Photo.button(function (lines, info) {
+          c.text = (c.text.replace(/\s+$/, '') ? c.text.replace(/\s+$/, '') + '\n' : '') + lines.join('\n');
+          (c.photos = c.photos || []).push({ info: info, lines: lines.map(function (s) { return s.trim(); }) });
+          S.changed();
+        }),
+        Mic.button(function (t, info) {
+          c.text = (c.text.replace(/\s+$/, '') ? c.text.replace(/\s+$/, '') + '\n' : '') + t;
+          (c.recs = c.recs || []).push({ text: t.trim(), dur: info && info.dur || 1, at: new Date(S.now), demo: !!(info && info.demo) });
+          S.changed();
+        }),
+        h('span', { class: 'dock-side' })));
     return root;
   };
 
@@ -277,11 +333,13 @@ window.Screens = window.Screens || {};
   }
   function openAdd() {
     var f = S.ui.taskFilter;
+    var dl = U.defaultDeadline(S.now);
     UI.taskSheet({
-      heading: 'Thêm việc', primaryLabel: 'Thêm',
-      draft: { title: '', deadline: null, remindBefore: null, list: f !== 'all' ? f : 'personal' },
+      heading: 'Thêm việc', primaryLabel: 'Thêm', hint: 'Điền sẵn hạn gợi ý để được nhắc, bạn sửa được.',
+      draft: { title: '', deadline: dl, remindBefore: DATA.DEFAULT_REMIND, list: f !== 'all' ? f : 'personal' },
       onSave: function (d) {
-        S.addTask({ title: d.title, deadline: d.deadline, remindBefore: d.remindBefore, list: d.list, origin: 'user' });
+        S.addTask({ title: d.title, deadline: d.deadline, remindBefore: d.remindBefore, list: d.list, origin: 'user',
+          deadlineDefault: !!(d.deadline && d.deadline.getTime() === dl.getTime()) });
         Toast.show('Đã thêm “' + d.title + '”');
         S.changed();
       }
@@ -291,7 +349,7 @@ window.Screens = window.Screens || {};
   function taskRow(t, opt) {
     opt = opt || {};
     var meta = [];
-    if (t.deadline) meta.push(opt.fullDeadline ? 'Hạn ' + U.deadlineText(t.deadline, S.now) : 'Hạn ' + U.time(t.deadline));
+    if (t.deadline) meta.push((t.deadlineDefault ? 'Hạn gợi ý ' : 'Hạn ') + (opt.fullDeadline ? U.deadlineText(t.deadline, S.now) : U.time(t.deadline)));
     var rt = UI.remindText(t);
     if (rt && !t.done) meta.push(rt);
     var src = t.source && S.noteById(t.source.noteId);
@@ -326,6 +384,7 @@ window.Screens = window.Screens || {};
           h('button', { type: 'button', class: 'btn sm', onclick: function () { openEdit(t); } }, 'Dời hạn'),
           h('button', { type: 'button', class: 'btn sm', onclick: function () { var undo = S.deleteTask(t.id); Toast.show('Đã bỏ “' + t.title + '”', undo); } }, 'Bỏ')) : null));
   }
+  Screens.noteMedia = noteMedia;
   Screens.taskRow = taskRow;
   Screens.openEdit = openEdit;
 

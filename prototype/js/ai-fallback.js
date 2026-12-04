@@ -84,7 +84,8 @@
       return out;
     }
     note.lines.forEach(function (line) {
-      var text = line.text.trim();
+      // bỏ gạch đầu dòng trước khi nhận diện ("- Gọi điện cho mẹ")
+      var text = line.text.trim().replace(/^[-•*–]\s*/, '');
       if (!VERB.test(text)) return;
       var title = capital(text.replace(/^nhớ\s+/i, '').replace(/[.。]+$/, ''));
       var w = parseWhen(text, now);

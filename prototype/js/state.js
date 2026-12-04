@@ -10,6 +10,18 @@ window.U = {
   dmy: function (d) { return U.p2(d.getDate()) + '/' + U.p2(d.getMonth() + 1); },
   day: function (d) { return U.DAYS[d.getDay()]; },
   same: function (a, b) { return a.toDateString() === b.toDateString(); },
+  /* Hạn gợi ý khi ghi chú không nói hạn: 18:00 hôm nay, hoặc 18:00 mai nếu đã quá 16:00. Luôn có hạn để còn nhắc. */
+  defaultDeadline: function (now) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 0, 0, 0);
+    if (now.getHours() >= 16) d.setDate(d.getDate() + 1);
+    return d;
+  },
+  /* Hạn gợi ý khi ghi chú chỉ nói ngày mà thiếu giờ: 09:00 của ngày đó (nếu còn ở tương lai), nếu không thì hạn mặc định. */
+  suggestForDate: function (date, now) {
+    if (!date) return U.defaultDeadline(now);
+    var d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9, 0, 0, 0);
+    return d > now ? d : U.defaultDeadline(now);
+  },
   addDays: function (d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, d.getHours(), d.getMinutes()); },
   startOfDay: function (d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); },
   dayDiff: function (d, now) { return Math.round((U.startOfDay(d) - U.startOfDay(now)) / 86400000); },
@@ -66,7 +78,7 @@ window.Log = {
 window.Routes = { render: {}, enter: {} };
 
 window.S = {
-  optId: 'b', now: null, notes: [], lists: [], tasks: [], suggestions: [],
+  optId: 'b', seeded: false, now: null, notes: [], lists: [], tasks: [], suggestions: [],
   ai: { status: 'idle' }, nav: [], ui: {}, seq: 100, epoch: 0, zoom: 1, aiChain: Promise.resolve(),
   onChange: null,
 
@@ -77,7 +89,7 @@ window.S = {
      Chỉ phần ghi việc (việc đã tạo, đề xuất AI, trạng thái của option) và đồng hồ được làm lại.
      keepData = false (nút "Bắt đầu lại", lần mở đầu tiên): đưa mọi thứ về dữ liệu mẫu. */
   reset: function (optId, opts) {
-    var keep = !!(opts && opts.keepData) && S.notes.length > 0;
+    var keep = !!(opts && opts.keepData) && S.seeded; // seeded: đã nạp dữ liệu mẫu (kể cả khi người dùng đã xoá hết ghi chú)
     S.epoch++;
     if (S.ai && S.ai.ctl) { try { S.ai.ctl.abort(); } catch (e) {} }
     if (optId) S.optId = optId;
@@ -90,6 +102,7 @@ window.S = {
         return c;
       });
       S.lists = DATA.lists.map(function (l) { return { id: l.id, name: l.name }; });
+      S.seeded = true;
     }
     S.tasks = []; S.suggestions = [];
     S.ai = { status: 'idle' };
@@ -99,7 +112,7 @@ window.S = {
     if (!keep) S.seq = 100; // giữ bộ đếm id khi giữ dữ liệu, để id ghi chú mới không trùng
     AI.resetCache();
     Notify.clear(); Toast.hide(); Sheet.close(); Mic.reset();
-    Log.items.length = 0;
+    // nhật ký giữ trọn buổi thử (cả khi đổi phương án, bấm Bắt đầu lại); chỉ mất khi tải lại trang
     Log.add((keep ? 'Đổi sang phương án ' : 'Bắt đầu phương án ') + S.optId.toUpperCase() + (keep ? ' (giữ ghi chú)' : ''));
     var o = Options.cur();
     if (o.reset) o.reset();
@@ -174,6 +187,8 @@ window.S = {
     var t = S.taskById(id); if (!t) return null;
     var before = { deadline: t.deadline, remindBefore: t.remindBefore };
     Object.assign(t, patch);
+    // người dùng đã xác nhận hoặc đổi hạn thì không còn là hạn gợi ý
+    if ('deadline' in patch) t.deadlineDefault = false;
     var dl = before.deadline ? before.deadline.getTime() : null, nd = t.deadline ? t.deadline.getTime() : null;
     if (dl !== nd || before.remindBefore !== t.remindBefore) S.resetReminder(t);
     Log.add('Sửa việc "' + t.title + '"');
@@ -222,6 +237,29 @@ window.S = {
     return function () { S.tasks.splice(Math.min(i, S.tasks.length), 0, t); Log.add('Hoàn tác xoá "' + t.title + '"'); S.changed(); };
   },
 
+  /* Xoá tất cả ghi chú (kể cả ghi chú khoá). Các việc đã tạo được giữ. Đề xuất của AI gắn với ghi chú bị xoá theo.
+     Trả về hàm Hoàn tác. */
+  clearNotes: function () {
+    var notes = S.notes, sugs = S.suggestions, cache = AI.getCache();
+    if (!notes.length) return function () {};
+    // huỷ lần AI đang chạy (nếu có); kết quả muộn của nó bị bỏ qua nhờ epoch
+    if (S.ai && S.ai.ctl) { try { S.ai.ctl.abort(); } catch (e) {} }
+    S.epoch++; S.ai = { status: 'idle' }; S.aiChain = Promise.resolve();
+    S.notes = []; S.suggestions = []; AI.resetCache();
+    Notify.removeWhere(function (n) { return n.kind === 'new-note' || n.kind === 'summary'; });
+    S.ui.search = '';
+    S.nav = [{ name: 'home', params: {} }];
+    Log.add('Xoá tất cả ' + notes.length + ' ghi chú');
+    S.changed();
+    return function () {
+      S.notes = notes.concat(S.notes);
+      S.suggestions = sugs.concat(S.suggestions);
+      AI.setCache(Object.assign({}, cache, AI.getCache()));
+      Log.add('Hoàn tác xoá ' + notes.length + ' ghi chú');
+      S.changed();
+    };
+  },
+
   /* ----- ghi chú ----- */
   addNote: function (o) {
     var id = 'n' + (++S.seq);
@@ -250,7 +288,7 @@ window.S = {
   checkReminders: function () {
     var due = [];
     S.tasks.forEach(function (t) {
-      if (t.done || t.reminded || t.needsDeadline) return;
+      if (t.done || t.reminded) return;
       var ra = S.remindAt(t);
       if (ra && ra <= S.now) due.push({ ra: ra, t: t });
     });

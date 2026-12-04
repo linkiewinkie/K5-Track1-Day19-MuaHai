@@ -38,10 +38,11 @@
     r.suggestions.forEach(function (sg) {
       var isVague = sg.deadlineStatus === 'vague';
       var t = S.addTask({
-        title: sg.title, deadline: isVague ? null : sg.deadline,
-        remindBefore: !isVague && sg.deadline ? (sg.remind == null ? 120 : sg.remind) : null,
+        // việc mơ hồ vẫn có hạn tạm (gợi ý) để còn nhắc; người dùng chọn hạn thật thì thay
+        title: sg.title, deadline: isVague ? sg.deadlineSuggest : sg.deadline,
+        remindBefore: (isVague ? sg.deadlineSuggest : sg.deadline) ? (sg.remind == null ? DATA.DEFAULT_REMIND : sg.remind) : null,
         list: sg.listId, source: { noteId: sg.noteId, lineIds: sg.lineIds.slice() }, origin: 'ai',
-        checklist: !!sg.checklist, checked: {},
+        checklist: !!sg.checklist, checked: {}, deadlineDefault: !!sg.deadlineDefault || isVague,
         needsDeadline: isVague, question: sg.deadlineQuestion, hint: sg.deadlineHint, deadlineDate: sg.deadlineDate, quote: sg.quote
       });
       sg.status = 'accepted'; sg.taskId = t.id;
@@ -91,13 +92,14 @@
       h('div', { class: 'ttitle static' }, t.title, h('span', { class: 'tag ai' }, 'AI')),
       h('div', { class: 'tmeta warn' }, 'Hạn chưa rõ' + (t.hint ? ': ' + t.hint : '')),
       t.question ? h('div', { class: 'card-ask' }, t.question) : null,
+      t.deadline ? h('div', { class: 'tmeta' }, 'Tạm nhắc theo hạn gợi ý ' + U.deadlineText(t.deadline, S.now) + ' cho tới khi bạn chọn hạn.') : null,
       h('div', { class: 'tsub' }, h('span', { class: 'lchip' }, S.listName(t.list)),
         src ? UI.sourceBtns(t.source) : null),
       h('button', { type: 'button', class: 'btn danger wide', onclick: function () { chooseDeadline(t); } }, 'Chọn hạn'));
   }
 
   Options.c = {
-    id: 'c', defaultRemind: 120,
+    id: 'c', defaultRemind: DATA.DEFAULT_REMIND,
     reset: function () { st = fresh(); },
     retryAI: retry,
     onStart: function () {

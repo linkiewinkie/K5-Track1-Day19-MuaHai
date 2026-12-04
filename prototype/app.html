@@ -11,17 +11,19 @@
     <button type="button" class="pick" data-pick="a">Phương án A <span aria-hidden="true">→</span></button>
     <button type="button" class="pick" data-pick="b">Phương án B <span aria-hidden="true">→</span></button>
     <button type="button" class="pick" data-pick="c">Phương án C <span aria-hidden="true">→</span></button>
+    <label class="rec-consent"><input type="checkbox" id="rec-consent"> Ghi âm buổi test khi bắt đầu <span>(chỉ tick khi đã xin phép người thử)</span></label>
   </div>
 </div>
 
 <div class="stage">
   <div class="phone-wrap" id="phone-wrap">
     <div class="phone" id="phone">
-      <div class="statusbar"><span id="sb-time">16:45</span><span class="island"></span><span class="sb-icons"><i></i></span></div>
+      <div class="statusbar"><span id="sb-time">16:45</span><span class="island"></span><span class="sb-rec" id="sb-rec" hidden>● Đang ghi âm</span><span class="sb-icons"><i></i></span></div>
       <div id="screen"></div>
       <div id="banner" aria-live="polite"></div>
       <div id="toast" role="status"></div>
       <div id="sheets"></div>
+      <div id="tour-layer" hidden></div>
     </div>
   </div>
   <aside class="sim" aria-label="Điều khiển giờ giả lập">
@@ -30,6 +32,8 @@
     <button type="button" class="btn" id="j-tonight">Tua tới 21:00 tối nay</button>
     <button type="button" class="btn" id="j-fri">Tua tới Thứ Sáu 15:00</button>
     <button type="button" class="btn" id="j-reset">Bắt đầu lại</button>
+    <button type="button" class="btn" id="j-tour">Hướng dẫn</button>
+    <div class="rec-box" id="rec-box"></div>
     <button type="button" class="link" id="j-menu">Đổi phương án</button>
   </aside>
   <aside class="log" id="log" hidden>
@@ -47,4 +51,6 @@
 <script src="js/option-a.js"></script>
 <script src="js/option-b.js"></script>
 <script src="js/option-c.js"></script>
+<script src="js/tour.js"></script>
+<script src="js/recorder.js"></script>
 <script src="js/main.js"></script>

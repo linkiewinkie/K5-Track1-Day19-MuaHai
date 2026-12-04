@@ -27,6 +27,8 @@ window.AI = (function () {
     notes.forEach(function (n) { if (!n.locked) analyzed[n.id] = sig(n); });
   }
   function resetCache() { analyzed = {}; }
+  function getCache() { return Object.assign({}, analyzed); }
+  function setCache(c) { analyzed = Object.assign({}, c); }
   function wasAnalyzed(n) { return analyzed[n.id] !== undefined; }
 
   function kindLabel(n) {
@@ -53,7 +55,7 @@ window.AI = (function () {
     out.push('   - "vague": có dấu hiệu thời gian nhưng thiếu thông tin để đặt hạn (ví dụ chỉ nói "trước buổi họp" mà không rõ giờ họp). deadline = null. Điền deadlineHint (cụm ngắn trích ý của ghi chú), deadlineDate (YYYY-MM-DD nếu biết ngày) và deadlineQuestion (một câu hỏi ngắn hỏi lại người dùng).');
     out.push('   - "none": ghi chú không nhắc gì đến thời gian. deadline = null.');
     out.push('   Hiểu "mai", "thứ Sáu", "t6", "tuần sau" dựa trên thời điểm hiện tại ở trên.');
-    out.push('5. reminderBeforeMinutes: số phút nhắc trước hạn. Dùng 120 khi deadlineStatus là "exact"; null cho các trường hợp còn lại.');
+    out.push('5. reminderBeforeMinutes: số phút nhắc trước hạn. Dùng 120 khi deadlineStatus là "exact"; null cho các trường hợp còn lại. Với "none", cứ trả "none": app tự gợi ý hạn mặc định.');
     out.push('6. list: đúng một tên trong các danh sách hiện có. listConfident = false nếu việc có vẻ thuộc danh sách khác với danh sách của ghi chú.');
     out.push('7. confidence: "high", "medium" hoặc "low".');
     out.push('8. title ngắn gọn (tối đa 8 từ), bắt đầu bằng động từ, viết tiếng Việt có dấu.');
@@ -104,13 +106,22 @@ window.AI = (function () {
       if (status !== 'exact' && status !== 'vague' && status !== 'none') status = deadline ? 'exact' : 'none';
       if (status === 'exact' && !deadline) status = 'none';
       if (status !== 'exact') deadline = null;
+      var isList = r.checklist === true && ids.length >= 2;
+      // Việc nào cũng phải có hạn để còn nhắc. Ghi chú không nói hạn thì app gợi ý sẵn một hạn hợp lý (người dùng sửa được).
+      // Hạn mơ hồ vẫn hỏi lại, nhưng có sẵn hạn gợi ý (deadlineSuggest) để người dùng nhận nhanh.
+      var deadlineDefault = false;
+      var forceRemind = false;
+      if (status === 'none') {
+        deadline = U.defaultDeadline(now); status = 'exact'; deadlineDefault = true; forceRemind = true;
+      }
       var question = typeof r.deadlineQuestion === 'string' && r.deadlineQuestion.trim() ? r.deadlineQuestion.trim().slice(0, 160) : null;
       if (status === 'vague' && !question) question = 'Hạn của việc này là khi nào?';
       var hint = typeof r.deadlineHint === 'string' && r.deadlineHint.trim() ? r.deadlineHint.trim().slice(0, 120) : null;
       var hintDate = U.parseDate(r.deadlineDate);
       var remind = typeof r.reminderBeforeMinutes === 'number' && r.reminderBeforeMinutes >= 0 && isFinite(r.reminderBeforeMinutes) ? Math.round(r.reminderBeforeMinutes) : null;
-      if (deadline && remind == null) remind = 120;
+      if (deadline && (remind == null || forceRemind)) remind = DATA.DEFAULT_REMIND;
       if (!deadline) remind = null;
+      var suggest = status === 'vague' ? U.suggestForDate(hintDate, now) : null;
       var listId = null;
       if (typeof r.list === 'string') {
         var want = r.list.trim().toLowerCase();
@@ -123,9 +134,9 @@ window.AI = (function () {
         id: 'sg' + (++seq), title: title, lineIds: ids, noteId: first.note.id,
         quote: first.line.text,
         deadline: deadline, deadlineStatus: status, deadlineQuestion: question,
-        deadlineHint: hint, deadlineDate: hintDate,
+        deadlineHint: hint, deadlineDate: hintDate, deadlineSuggest: suggest,
         remind: remind, listId: listId, listConfident: listConfident, confidence: conf,
-        checklist: r.checklist === true && ids.length >= 2,
+        checklist: isList, deadlineDefault: deadlineDefault,
         status: 'pending'
       });
     });
@@ -158,5 +169,5 @@ window.AI = (function () {
     }
   }
 
-  return { analyze: analyze, pending: pending, markAnalyzed: markAnalyzed, resetCache: resetCache, wasAnalyzed: wasAnalyzed, getSample: getSample, buildPrompt: buildPrompt, normalize: normalize };
+  return { analyze: analyze, pending: pending, markAnalyzed: markAnalyzed, resetCache: resetCache, getCache: getCache, setCache: setCache, wasAnalyzed: wasAnalyzed, getSample: getSample, buildPrompt: buildPrompt, normalize: normalize };
 })();
